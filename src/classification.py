@@ -66,3 +66,52 @@ def add_classification_columns(df: pd.DataFrame) -> pd.DataFrame:
     out["ca_preparation"] = out["ca_total"].where(out["is_preparation"], 0.0)
     out["ca_returned_failed"] = out["ca_total"].where(out["is_return_or_failed"], 0.0)
     return out
+
+# --- Date « Terminée le » (vue Livraison/retour) ------------------------------------------
+# Day an order ended: delivered or returned. Computed once here, from the flags above, so
+# every screen reads the same date. It never changes a flag or an amount: it only tells
+# which orders end inside a period.
+TERMINEE_LE = "Terminée le"
+RETURN_STATUSES = {"en_retour", "retournee"}
+
+
+def add_finished_date(df: pd.DataFrame) -> pd.DataFrame:
+    """Add "Terminée le".
+
+    - delivered: "Livrée le", else "Encaissée le";
+    - returned: "Retournée le", else "Echouée le" only when the order is really going back
+      (status "En retour" / "Retournée"). A failed attempt on an order still "En livraison"
+      is a new attempt, not an end, so it gets no date (otherwise last month's figures
+      would change once the order is finally delivered);
+    - anything else (in progress, cancelled): empty."""
+    out = df.copy()
+    delivered_date = out[LIVREE_LE].fillna(out[ENCAISSEE_LE])
+    going_back = out["status_norm"].isin(RETURN_STATUSES)
+    return_date = out[RETOURNEE_LE].fillna(out[ECHOUEE_LE].where(going_back))
+    finished = pd.Series(pd.NaT, index=out.index, dtype="datetime64[ns]")
+    finished = finished.mask(out["is_delivered"], pd.to_datetime(delivered_date, errors="coerce"))
+    finished = finished.mask(out["is_return_or_failed"], pd.to_datetime(return_date, errors="coerce"))
+    out[TERMINEE_LE] = finished
+    return out
+
+
+def finished_date_audit(df: pd.DataFrame) -> dict:
+    """Orders (not rows) split by why they have, or lack, a "Terminée le" date.
+
+    `sans_date` is the only anomaly: orders the dashboard counts as delivered or returned
+    but with no usable date, so they would silently leave the Livraison/retour view."""
+    keys = ["is_cancelled", "is_delivered", "is_return_or_failed"]
+    if df.empty:
+        return {"total": 0, "terminees_datees": 0, "en_cours": 0, "annulees": 0, "nouvelle_tentative": 0, "sans_date": 0}
+    grouped = df.assign(_has_date=df[TERMINEE_LE].notna(), _going_back=df["status_norm"].isin(RETURN_STATUSES) | df[RETOURNEE_LE].notna())
+    o = grouped.groupby("order_id", dropna=False)[[*keys, "_has_date", "_going_back"]].max()
+    finished = o["is_delivered"] | o["is_return_or_failed"]
+    retry = o["is_return_or_failed"] & ~o["is_delivered"] & ~o["_going_back"] & ~o["_has_date"]
+    return {
+        "total": int(len(o)),
+        "terminees_datees": int((finished & o["_has_date"]).sum()),
+        "en_cours": int((~finished & ~o["is_cancelled"]).sum()),
+        "annulees": int((o["is_cancelled"] & ~finished).sum()),
+        "nouvelle_tentative": int(retry.sum()),
+        "sans_date": int((finished & ~o["_has_date"] & ~retry).sum()),
+    }

@@ -5,7 +5,7 @@ from typing import BinaryIO
 
 import pandas as pd
 
-from .classification import add_classification_columns
+from .classification import add_classification_columns, add_finished_date
 from .cleaning import (
     compact_key,
     display_text,
@@ -208,6 +208,7 @@ def prepare_dataframe(raw: pd.DataFrame) -> pd.DataFrame:
     df["status_norm"] = df["Statut commande"].apply(normalize_status)
     df["order_id"] = df.apply(_build_order_id, axis=1)
     df = add_classification_columns(df)
+    df = add_finished_date(df)
     return df
 
 
