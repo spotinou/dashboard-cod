@@ -3,9 +3,10 @@ from __future__ import annotations
 
 import pandas as pd
 import streamlit as st
-from datetime import timedelta
+from datetime import date, timedelta
 
 from ..alerts import DEFAULT_THRESHOLDS
+from ..classification import TERMINEE_LE
 from .formatting import DASH, format_date, html_text
 
 
@@ -14,7 +15,12 @@ DATE_TYPE_OPTIONS = [
     "Date d'affectation",
     "Date de confirmation",
     "Date d'expédition",
+    "Date de livraison/retour",
 ]
+
+# What ENDED in the period (delivered or returned), whatever the creation day.
+# Shown on its own "Bilan" page: the usual tabs mix in-progress orders.
+DELIVERY_DATE_TYPE = "Date de livraison/retour"
 
 
 DATE_TYPE_COLUMNS = {
@@ -23,6 +29,10 @@ DATE_TYPE_COLUMNS = {
     "Date de confirmation": "Confirmée le",
     "Date d'expédition": "Expédiée le",
 }
+
+# DATE_TYPE_COLUMNS stays the reference for the calendar bounds and the date audit, so the
+# usual views are computed exactly as before. The menu also offers "Terminée le".
+MENU_DATE_COLUMNS = {**DATE_TYPE_COLUMNS, DELIVERY_DATE_TYPE: TERMINEE_LE}
 
 
 ANALYSIS_DATE_TYPE_KEY = "analysis_date_type"
@@ -87,11 +97,11 @@ FILTER_DEFINITIONS = (
 
 
 def detect_date_columns(df: pd.DataFrame) -> dict[str, str]:
-    return {label: col for label, col in DATE_TYPE_COLUMNS.items() if col in df.columns}
+    return {label: col for label, col in MENU_DATE_COLUMNS.items() if col in df.columns}
 
 
 def get_date_column(selected_date_type: str, available: dict[str, str] | None = None) -> str | None:
-    available = available or DATE_TYPE_COLUMNS
+    available = available or MENU_DATE_COLUMNS
     if selected_date_type in available:
         return available[selected_date_type]
     return available.get(DATE_TYPE_OPTIONS[0])
@@ -103,9 +113,9 @@ def date_series(df: pd.DataFrame, column: str) -> pd.Series:
     return pd.to_datetime(df[column], errors="coerce", dayfirst=True)
 
 
-def available_date_bounds(df: pd.DataFrame) -> tuple[object | None, object | None]:
+def available_date_bounds(df: pd.DataFrame, extra_columns: tuple[str, ...] = ()) -> tuple[object | None, object | None]:
     parts = []
-    for col in DATE_TYPE_COLUMNS.values():
+    for col in (*DATE_TYPE_COLUMNS.values(), *extra_columns):
         if col not in df.columns:
             continue
         parsed = date_series(df, col).dropna()
@@ -380,7 +390,12 @@ def filter_dataframe(df: pd.DataFrame, file_signature=None) -> tuple[pd.DataFram
     date_options = DATE_TYPE_OPTIONS
     selected_date_type = st.sidebar.selectbox("Type de date d'analyse", date_options, index=0, key=ANALYSIS_DATE_TYPE_KEY)
     date_col = get_date_column(selected_date_type, detect_date_columns(df))
-    global_min_date, global_max_date = available_date_bounds(df)
+    # The Bilan page also reaches deliveries/returns that happened after the last creation.
+    extra = (TERMINEE_LE,) if selected_date_type == DELIVERY_DATE_TYPE else ()
+    global_min_date, global_max_date = available_date_bounds(df, extra)
+    if extra and global_max_date is not None:
+        # Safety net: a wrong future delivery date must never push the calendar past today.
+        global_max_date = max(min(global_max_date, date.today()), global_min_date)
     date_context = {
         "selected_date_type": selected_date_type,
         "date_column": date_col,

@@ -8,7 +8,8 @@ from ..alerts import generate_alerts
 from ..metrics import compute_confirmation_metrics, compute_global_metrics, compute_livreur_metrics, compute_livreur_wilaya_alerts, compute_product_metrics, compute_product_wilaya_alerts, compute_wilaya_metrics
 from ..validation import compute_validation_checks
 from .formatting import reliable_rows
-from .filters import filter_dataframe, summarize_missing_dates
+from .filters import DELIVERY_DATE_TYPE, filter_dataframe, summarize_missing_dates
+from .bilan_view import render_bilan_page
 from .analysis import add_product_advice, add_volume_reading, compute_confirmatrice_quality, compute_dimension_performance, compute_livreur_wilaya_arbitrage, compute_opportunities, compute_priority_actions, confirmatrice_product_performance, livreur_wilaya_performance, preparation_metrics_by_dimension, product_livreur_performance, product_wilaya_performance, sku_product_performance, source_product_performance, wilaya_livreur_comparison
 from .data_source import load_orders
 from .styles import DASHBOARD_CSS
@@ -128,6 +129,10 @@ def run_app() -> None:
 
     loaded_df = df.copy()
     df, thresholds, date_context = filter_dataframe(df, file_signature=file_signature)
+    if date_context.get("selected_date_type") == DELIVERY_DATE_TYPE:
+        # Finished orders only: the usual tabs would show misleading figures (100 % confirmed...).
+        render_bilan_page(df, loaded_df, date_context, thresholds)
+        return
     date_audit_full = summarize_missing_dates(loaded_df, "Fichier complet")
     date_audit_filtered = summarize_missing_dates(df, "Perimetre filtre")
     if df.empty:

@@ -12,7 +12,8 @@ from .filters import uploaded_file_signature
 
 DEFAULT_BASE_URL = "https://maisonluxelle.ecomanager.dz"
 API_SOURCE, EXCEL_SOURCE = "API EcoManager", "Fichier Excel"
-HISTORY_OPTIONS = [35, 65, 95]  # days; 65 covers 30 days + the previous 30 days for comparisons
+HISTORY_OPTIONS = [35, 65, 95, 125, 185]  # days; 65 covers 30 days + the previous 30 days for comparisons.
+# 125 / 185: for the "Date de livraison/retour" view, which needs orders created well before the period.
 CACHE_SECONDS = 15 * 60
 REFRESH_COOLDOWN_SECONDS = 120
 LAST_REFRESH_KEY = "ecomanager_last_manual_refresh"

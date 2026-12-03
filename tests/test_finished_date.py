@@ -22,7 +22,7 @@ from src.metrics import (
     compute_wilaya_metrics,
 )
 from src.trends import compute_trend
-from src.views.filters import DATE_TYPE_OPTIONS, apply_date_filter, available_date_bounds
+from src.views.filters import DATE_TYPE_COLUMNS, DATE_TYPE_OPTIONS, apply_date_filter, available_date_bounds
 from tests.test_ecomanager import doc_order
 
 
@@ -112,7 +112,7 @@ def _fingerprint(df: pd.DataFrame) -> dict:
         "bloquees": stuck_orders(df, date(2026, 12, 3)),
         "delais": average_delivery_days(df),
     }
-    for label in DATE_TYPE_OPTIONS:
+    for label in DATE_TYPE_COLUMNS:  # the four usual dates
         filtered, context = apply_date_filter(df, label, date(2026, 11, 1), date(2026, 11, 30))
         out[f"filtre {label}"] = (sorted(filtered["order_id"].unique()), context["kept_rows"], context["missing_date_count"])
         out[f"tendance {label}"] = compute_trend(df, context["date_column"], "Jour", date(2026, 11, 1), date(2026, 11, 30))
@@ -138,6 +138,11 @@ def test_new_column_changes_no_figure(cases):
     _assert_same(_fingerprint(cases), _fingerprint(cases.drop(columns=[TERMINEE_LE])))
 
 
-def test_new_column_is_not_offered_in_the_menu_yet():
-    """Step A changes nothing on screen: the menu still has its four dates."""
-    assert DATE_TYPE_OPTIONS == ["Date de création", "Date d'affectation", "Date de confirmation", "Date d'expédition"]
+def test_usual_date_types_and_calendar_columns_are_unchanged():
+    """The four usual dates keep their columns; the calendar bounds and the date audit
+    still use only them, so the usual views are computed exactly as before."""
+    from src.views.filters import DATE_TYPE_COLUMNS, DELIVERY_DATE_TYPE, MENU_DATE_COLUMNS
+    assert DATE_TYPE_OPTIONS[:4] == ["Date de création", "Date d'affectation", "Date de confirmation", "Date d'expédition"]
+    assert DATE_TYPE_OPTIONS[0] == "Date de création"  # still the default
+    assert list(DATE_TYPE_COLUMNS.values()) == ["Crée le", "Affectée le", "Confirmée le", "Expédiée le"]
+    assert MENU_DATE_COLUMNS[DELIVERY_DATE_TYPE] == TERMINEE_LE

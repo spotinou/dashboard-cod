@@ -63,6 +63,23 @@ streamlit run app.py
 - Wilayas & alertes : opportunités, zones à risque et recommandations prioritaires.
 - Données nettoyées / export : aperçu sans colonnes sensibles par défaut et export Excel multi-feuilles.
 
+## Deux façons de regarder une période
+
+Dans la barre latérale, **Type de date d'analyse** :
+
+- **Date de création** (par défaut) : que sont devenues les commandes **reçues** dans la période ?
+  Pour juger les pubs, les produits, la confirmation.
+- **Date de livraison/retour** : qu'est-ce qui s'est **terminé** dans la période (livré ou retourné),
+  quel que soit le jour de création ? Pour le bilan de fin de mois. Cette vue a sa propre page « Bilan »,
+  car les onglets habituels mélangent des commandes encore en cours.
+
+Date « Terminée le » : date de livraison (sinon d'encaissement) pour une commande livrée ; date de retour
+(sinon d'échec, seulement si la commande est vraiment en retour) pour une commande retournée.
+Une nouvelle tentative après un échec n'est pas une fin.
+
+Cette vue a besoin des commandes créées bien avant la période : la page calcule la marge nécessaire
+sur tes propres délais et prévient si l'**Historique chargé** est trop court (choix jusqu'à 185 jours).
+
 ## Règle métier importante
 
 Les commandes en préparation ne sont jamais comptées dans la performance livreur. Une commande Yalidine en préparation reste un blocage interne.
@@ -83,6 +100,7 @@ Calculs (aucun affichage) :
 - `src/flows.py` : répartition des commandes (livrées / en cours / perdues).
 - `src/rankings.py` : classements (livreurs, confirmatrices, produits, wilayas).
 - `src/trends.py` : évolution dans le temps et comparaison avec la période précédente.
+- `src/bilan.py` : vue Livraison/retour (chiffres des commandes terminées, contrôle de l'historique).
 
 Affichage (`src/views/`, un fichier par thème) :
 
