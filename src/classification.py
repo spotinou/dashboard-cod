@@ -94,3 +94,48 @@ def add_finished_date(df: pd.DataFrame) -> pd.DataFrame:
     out[TERMINEE_LE] = finished
     return out
 
+
+
+# --- Contrôle : commandes terminées sans date ------------------------------------------------
+# An order counted as delivered or returned but with no usable date cannot be placed in any
+# period, so it is missing from the "Date de livraison/retour" view. These helpers make
+# those orders visible instead of letting them disappear silently.
+AUDIT_DETAIL_COLUMNS = ["Référence commande", "Boutique", "Statut commande", "Livreur", "Crée le"]
+
+
+def _finished_date_flags(df: pd.DataFrame) -> pd.DataFrame:
+    """One row per order: finished?, has a date?, failed attempt now re-delivered?"""
+    keys = ["is_cancelled", "is_delivered", "is_return_or_failed"]
+    grouped = df.assign(_has_date=df[TERMINEE_LE].notna(), _going_back=df["status_norm"].isin(RETURN_STATUSES) | df[RETOURNEE_LE].notna())
+    o = grouped.groupby("order_id", dropna=False)[[*keys, "_has_date", "_going_back"]].max()
+    o["finished"] = o["is_delivered"] | o["is_return_or_failed"]
+    o["retry"] = o["is_return_or_failed"] & ~o["is_delivered"] & ~o["_going_back"] & ~o["_has_date"]
+    o["missing_date"] = o["finished"] & ~o["_has_date"] & ~o["retry"]
+    return o
+
+
+def finished_date_audit(df: pd.DataFrame) -> dict:
+    """Orders (not rows) split by why they have, or lack, a "Terminée le" date.
+    `sans_date` is the only anomaly."""
+    if df.empty:
+        return {"total": 0, "terminees_datees": 0, "en_cours": 0, "annulees": 0, "nouvelle_tentative": 0, "sans_date": 0}
+    o = _finished_date_flags(df)
+    return {
+        "total": int(len(o)),
+        "terminees_datees": int((o["finished"] & o["_has_date"]).sum()),
+        "en_cours": int((~o["finished"] & ~o["is_cancelled"]).sum()),
+        "annulees": int((o["is_cancelled"] & ~o["finished"]).sum()),
+        "nouvelle_tentative": int(o["retry"].sum()),
+        "sans_date": int(o["missing_date"].sum()),
+    }
+
+
+def orders_without_finished_date(df: pd.DataFrame) -> pd.DataFrame:
+    """The anomalous orders themselves, one row each, to look them up in EcoManager."""
+    if df.empty:
+        return pd.DataFrame(columns=AUDIT_DETAIL_COLUMNS)
+    o = _finished_date_flags(df)
+    ids = o.index[o["missing_date"]]
+    cols = [c for c in AUDIT_DETAIL_COLUMNS if c in df.columns]
+    detail = df[df["order_id"].isin(ids)].groupby("order_id", dropna=False)[cols].first().reset_index(drop=True)
+    return detail.sort_values(cols[-1], ascending=False).reset_index(drop=True) if len(detail) else detail

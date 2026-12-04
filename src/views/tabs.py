@@ -6,6 +6,8 @@ import streamlit as st
 from .formatting import SENSITIVE_COLUMNS, adaptive_height, is_known_value, pct, prepare_dataframe_for_display, safe_ratio, sort_for_display, tone_class, top_label
 from .components import render_priority_focus, cockpit_heading, decision_summary, render_data_table, render_quality_badge, render_section_kpis, render_selectable_data_table, selected_index, show_drilldown, tab_header
 from .filters import render_active_filters_banner, render_date_context
+from .delivery_check import finished_date_audit_table
+from ..classification import orders_without_finished_date
 from .analysis import build_export, confirmation_summary, delivery_summary, validation_summary, validation_value, wilaya_summary
 from ..rankings import group_card_rates
 from .overview import confirmation_funnel_counts, displayed_reception_rates, render_owner_money
@@ -256,6 +258,13 @@ def render_validation_tab(ctx: dict) -> None:
     render_data_table(date_audit_full, ["controle", "valeur", "attendu", "statut", "details"], thresholds, "Aucun controle date disponible.", height=adaptive_height(date_audit_full, max_height=280))
     cockpit_heading("Audit dates - perimetre filtre")
     render_data_table(date_audit_filtered, ["controle", "valeur", "attendu", "statut", "details"], thresholds, "Aucun controle date disponible.", height=adaptive_height(date_audit_filtered, max_height=280))
+    cockpit_heading("Audit date de livraison/retour - fichier complet", "Commandes qui peuvent, ou non, être comptées avec la date de livraison/retour.")
+    finished_audit = finished_date_audit_table(ctx["loaded_df"])
+    render_data_table(finished_audit, ["controle", "valeur", "attendu", "statut", "details"], thresholds, "Aucun controle disponible.", height=adaptive_height(finished_audit, max_height=240))
+    missing_orders = orders_without_finished_date(ctx["loaded_df"])
+    if not missing_orders.empty:
+        with st.expander(f"Voir les {len(missing_orders)} commande(s) livrée(s) ou retournée(s) sans date", expanded=False):
+            st.dataframe(prepare_dataframe_for_display(missing_orders, rename_columns=False), width="stretch", hide_index=True)
     cockpit_heading("Validation des donnees")
     validation_view = validation_checks.assign(_sort=validation_checks["statut"].eq("OK").astype(int)).sort_values("_sort").drop(columns="_sort")
     render_data_table(validation_view, ["controle", "valeur", "attendu", "statut", "details"], thresholds, "Aucun controle de validation disponible.", sort_by="statut", height=adaptive_height(validation_view, max_height=520))

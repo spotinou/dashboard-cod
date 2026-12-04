@@ -200,6 +200,14 @@ def initialize_analysis_period_selector(state, file_signature, min_date, max_dat
     state[ANALYSIS_PERIOD_VALUE_KEY] = normalized
     if is_new_file or ANALYSIS_PERIOD_DRAFT_KEY not in state:
         state[ANALYSIS_PERIOD_DRAFT_KEY] = normalized
+    else:
+        # The bounds can change without a new file (another date type, more history):
+        # a draft left outside them would make the calendar widget fail.
+        # A range being picked (one date only) is left alone.
+        draft = state[ANALYSIS_PERIOD_DRAFT_KEY]
+        dates = [d for d in (draft if isinstance(draft, (tuple, list)) else (draft,)) if d is not None]
+        if any(d < min_date or d > max_date for d in dates):
+            state[ANALYSIS_PERIOD_DRAFT_KEY] = normalized if len(dates) == 2 else (max(min(dates[0], max_date), min_date),)
     if is_new_file or ANALYSIS_PERIOD_PRESET_KEY not in state:
         state[ANALYSIS_PERIOD_PRESET_KEY] = DEFAULT_PERIOD_PRESET
     if is_new_file:

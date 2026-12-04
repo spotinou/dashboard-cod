@@ -131,7 +131,7 @@ def run_app() -> None:
     df, thresholds, date_context = filter_dataframe(df, file_signature=file_signature)
     if date_context.get("selected_date_type") == DELIVERY_DATE_TYPE:
         # Same tabs as any other date (easier to compare); only a warning if history is too short.
-        render_delivery_history_warning(loaded_df, date_context)
+        render_delivery_history_warning(loaded_df, date_context, file_signature)
     date_audit_full = summarize_missing_dates(loaded_df, "Fichier complet")
     date_audit_filtered = summarize_missing_dates(df, "Perimetre filtre")
     if df.empty:

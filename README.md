@@ -79,7 +79,12 @@ Date « Terminée le » : date de livraison (sinon d'encaissement) pour une comm
 Une nouvelle tentative après un échec n'est pas une fin.
 
 Cette vue a besoin des commandes créées bien avant la période : la page calcule la marge nécessaire
-sur tes propres délais et prévient si l'**Historique chargé** est trop court (choix jusqu'à 185 jours).
+sur tes propres délais. Avec l'API, l'historique est **étendu automatiquement** (jusqu'à 185 jours) pour
+couvrir la période, la période précédente de comparaison et cette marge ; la barre latérale l'indique.
+Avec un export Excel, la page prévient si le fichier ne remonte pas assez loin.
+
+Une commande livrée ou retournée **sans date** dans EcoManager ne peut être placée dans aucune période :
+un avertissement le signale dans cette vue, et l'onglet **Validation chiffres** en donne la liste.
 
 ## Règle métier importante
 

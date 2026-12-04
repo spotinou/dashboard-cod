@@ -1,14 +1,15 @@
 """Where the orders come from: the EcoManager API (when a token is configured) or an Excel export."""
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime, timedelta
 
 import pandas as pd
 import streamlit as st
 
 from ..data_loader import load_excel, validate_columns
 from ..ecomanager import MAX_PAGES, EcoManagerError, RateLimiter, fetch_orders, history_start, shops_to_dataframe
-from .filters import uploaded_file_signature
+from ..bilan import DEFAULT_MARGIN_DAYS, auto_history_days
+from .filters import ANALYSIS_DATE_TYPE_KEY, ANALYSIS_PERIOD_VALUE_KEY, DEFAULT_PERIOD_PRESET, DELIVERY_DATE_TYPE, PERIOD_PRESET_DAYS, uploaded_file_signature
 
 DEFAULT_BASE_URL = "https://maisonluxelle.ecomanager.dz"
 API_SOURCE, EXCEL_SOURCE = "API EcoManager", "Fichier Excel"
@@ -18,6 +19,8 @@ CACHE_SECONDS = 15 * 60
 REFRESH_COOLDOWN_SECONDS = 120
 LAST_REFRESH_KEY = "ecomanager_last_manual_refresh"
 LAST_GOOD_KEY = "ecomanager_last_good_data"
+HISTORY_LOADED_KEY = "ecomanager_history_days_loaded"
+DELIVERY_MARGIN_KEY = "delivery_margin_days"  # largest margin measured this session (never decreases)
 
 
 def api_shops() -> list[dict]:
@@ -83,12 +86,34 @@ def _refresh_button() -> None:
         st.session_state[LAST_REFRESH_KEY] = datetime.now()
 
 
+def effective_history_days(selected: int, state=None, today: date | None = None) -> int:
+    """History to load. With "Date de livraison/retour", enough days for the chosen period,
+    its comparison period and the margin before them (never less than the user's choice).
+    Any other date: the user's choice, unchanged."""
+    state = st.session_state if state is None else state
+    if state.get(ANALYSIS_DATE_TYPE_KEY) != DELIVERY_DATE_TYPE:
+        return selected
+    today = today or date.today()
+    period = state.get(ANALYSIS_PERIOD_VALUE_KEY)
+    if isinstance(period, (tuple, list)) and len(period) == 2 and all(period):
+        start, end = period
+    else:  # first visit: the default period (last 30 days)
+        start, end = today - timedelta(days=PERIOD_PRESET_DAYS[DEFAULT_PERIOD_PRESET] - 1), today
+    margin = int(state.get(DELIVERY_MARGIN_KEY, DEFAULT_MARGIN_DAYS))
+    return max(selected, auto_history_days(start, end, margin, today, HISTORY_OPTIONS))
+
+
 def _load_from_api(shops: list[dict]) -> tuple[pd.DataFrame, tuple] | None:
     days = st.sidebar.selectbox(
         "Historique charg\u00e9", HISTORY_OPTIONS, index=1, format_func=lambda d: f"{d} derniers jours",
         help="Commandes cr\u00e9\u00e9es pendant cette dur\u00e9e. Plus c'est long, plus la premi\u00e8re lecture est lente (limite de l'API : 50 appels / minute).",
     )
     _refresh_button()
+    selected = int(days)
+    days = effective_history_days(selected)
+    if days > selected:
+        st.sidebar.caption(f"📦 Date de livraison/retour : historique étendu automatiquement à {days} jours.")
+    st.session_state[HISTORY_LOADED_KEY] = days
     key = tuple((shop["name"], shop["base_url"], shop["token"]) for shop in shops)
     try:
         with st.spinner("Lecture des commandes EcoManager\u2026 (1 \u00e0 3 minutes la premi\u00e8re fois, ensuite instantan\u00e9)"):
@@ -98,7 +123,7 @@ def _load_from_api(shops: list[dict]) -> tuple[pd.DataFrame, tuple] | None:
         backup = st.session_state.get(LAST_GOOD_KEY)
         if backup and backup["key"] == (key, int(days)):
             st.warning(f"\u26a0\ufe0f Lecture de l'API impossible ({exc}). Affichage des derni\u00e8res donn\u00e9es r\u00e9ussies, de {backup['fetched_at']:%H:%M}.")
-            return backup["df"], ("api", int(days))
+            return backup["df"], ("api", selected)
         st.error(str(exc))
         return None
     st.session_state[LAST_GOOD_KEY] = {"key": (key, int(days)), "df": df, "fetched_at": fetched_at}
@@ -113,7 +138,9 @@ def _load_from_api(shops: list[dict]) -> tuple[pd.DataFrame, tuple] | None:
             f"\u26a0\ufe0f Lecture incompl\u00e8te pour {', '.join(incomplete)} : limite de s\u00e9curit\u00e9 atteinte "
             f"({MAX_PAGES * 100} commandes). Les chiffres peuvent \u00eatre sous-estim\u00e9s : choisis un historique plus court."
         )
-    return df, ("api", int(days))
+    # The signature keeps the user's own choice: an automatic extension must not be taken for
+    # a new file, which would reset the analysis period to the last 30 days.
+    return df, ("api", selected)
 
 
 def _load_from_excel() -> tuple[pd.DataFrame, tuple] | None:
