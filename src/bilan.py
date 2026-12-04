@@ -1,9 +1,8 @@
-"""Vue « Livraison/retour » : what ENDED in a period (delivered or returned).
+"""Date « livraison/retour » : is the loaded history long enough for a period?
 
-Nothing here classifies an order or defines a rate again: every figure comes from the
-existing functions (compute_global_metrics, compute_*_metrics, compute_trend). This module
-only (1) keeps the figures that make sense for finished orders and (2) checks that enough
-history was loaded for the period to be complete.
+Orders that ENDED in a period (delivered or returned) may have been created long before
+it. This module measures that delay on the user's own orders and tells whether the loaded
+orders go back far enough. It computes no dashboard figure.
 """
 from __future__ import annotations
 
@@ -12,30 +11,12 @@ from datetime import date, timedelta
 import pandas as pd
 
 from .classification import TERMINEE_LE
-from .metrics import compute_global_metrics, compute_livreur_metrics, compute_product_metrics, compute_wilaya_metrics
 
 # Margin used when there are too few finished orders to measure the real delay.
 DEFAULT_MARGIN_DAYS = 45
 MIN_MARGIN_DAYS = 30
 MIN_ORDERS_FOR_DELAY = 30
 DELAY_QUANTILE = 0.99
-
-BILAN_GROUP_COLUMNS = ["livrees", "retours", "taux_livraison_finalisees", "ca_livre", "ca_retours"]
-
-
-def bilan_metrics(df: pd.DataFrame) -> dict:
-    """The figures that make sense when only finished orders are looked at."""
-    m = compute_global_metrics(df)
-    delivered = int(m["orders_delivered"])
-    return {
-        "livrees": delivered,
-        "retours": int(m["orders_returned_failed"]),
-        "terminees": delivered + int(m["orders_returned_failed"]),
-        "taux_livraison": m["delivery_finalized_rate"],
-        "ca_livre": float(m["ca_delivered"]),
-        "ca_retours": float(m["ca_returned_failed"]),
-        "panier_moyen_livre": (float(m["ca_delivered"]) / delivered) if delivered else None,
-    }
 
 
 def finish_delays(df: pd.DataFrame) -> pd.Series:
@@ -90,16 +71,3 @@ def coverage(loaded_df: pd.DataFrame, start, end, compare_start=None) -> dict:
         "compare_needed_from": needed_compare,
         "compare_history_days_needed": days_back(needed_compare),
     }
-
-
-def bilan_table(df: pd.DataFrame, by: str, volume_min: int = 1) -> pd.DataFrame:
-    """Delivered / returned / rate / amounts by livreur, produit or wilaya."""
-    if df.empty:
-        return pd.DataFrame(columns=[by, *BILAN_GROUP_COLUMNS])
-    builders = {
-        "livreur": lambda: compute_livreur_metrics(df),
-        "produit": lambda: compute_product_metrics(df, volume_min),
-        "wilaya": lambda: compute_wilaya_metrics(df, volume_min),
-    }
-    out = builders[by]()[[by, *BILAN_GROUP_COLUMNS]]
-    return out.sort_values(["livrees", "retours"], ascending=False).reset_index(drop=True)

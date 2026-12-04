@@ -70,8 +70,9 @@ Dans la barre latérale, **Type de date d'analyse** :
 - **Date de création** (par défaut) : que sont devenues les commandes **reçues** dans la période ?
   Pour juger les pubs, les produits, la confirmation.
 - **Date de livraison/retour** : qu'est-ce qui s'est **terminé** dans la période (livré ou retourné),
-  quel que soit le jour de création ? Pour le bilan de fin de mois. Cette vue a sa propre page « Bilan »,
-  car les onglets habituels mélangent des commandes encore en cours.
+  quel que soit le jour de création ? Pour le bilan de fin de mois. Les onglets et les cartes sont les
+  mêmes que pour les autres dates, pour comparer facilement. Comme seules les commandes terminées sont
+  prises, certains chiffres sont normaux dans cette vue (ex. 0 en cours, confirmation proche de 100 %).
 
 Date « Terminée le » : date de livraison (sinon d'encaissement) pour une commande livrée ; date de retour
 (sinon d'échec, seulement si la commande est vraiment en retour) pour une commande retournée.
@@ -100,7 +101,7 @@ Calculs (aucun affichage) :
 - `src/flows.py` : répartition des commandes (livrées / en cours / perdues).
 - `src/rankings.py` : classements (livreurs, confirmatrices, produits, wilayas).
 - `src/trends.py` : évolution dans le temps et comparaison avec la période précédente.
-- `src/bilan.py` : vue Livraison/retour (chiffres des commandes terminées, contrôle de l'historique).
+- `src/bilan.py` : date livraison/retour : contrôle que l'historique chargé est assez long.
 
 Affichage (`src/views/`, un fichier par thème) :
 

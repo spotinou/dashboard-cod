@@ -1,9 +1,10 @@
-"""Vue « Livraison/retour » : figures and completeness check."""
+"""Date « livraison/retour » : the usual figures on finished orders, and the history check."""
 from datetime import date, datetime, timedelta
 
 import pandas as pd
 
-from src.bilan import BILAN_GROUP_COLUMNS, DEFAULT_MARGIN_DAYS, bilan_metrics, bilan_table, coverage, margin_days
+from src.bilan import DEFAULT_MARGIN_DAYS, coverage, margin_days
+from src.metrics import compute_global_metrics, compute_livreur_metrics
 from src.ecomanager import orders_to_dataframe
 from src.views.filters import DELIVERY_DATE_TYPE, apply_date_filter
 from tests.test_ecomanager import doc_order
@@ -32,13 +33,13 @@ def november(df):
 
 
 def test_a_month_counts_what_ended_in_it_whatever_the_creation_day():
-    m = bilan_metrics(november(month_orders()))
-    assert m["livrees"] == 2  # orders 1 and 2 (created in October)
-    assert m["retours"] == 1  # order 3
-    assert m["terminees"] == 3
-    assert m["taux_livraison"] == 2 / 3
-    assert m["ca_livre"] == 5000.0 and m["ca_retours"] == 2500.0
-    assert m["panier_moyen_livre"] == 2500.0
+    """The usual calculations, applied to the orders finished in November."""
+    m = compute_global_metrics(november(month_orders()))
+    assert m["orders_delivered"] == 2  # orders 1 and 2 (created in October)
+    assert m["orders_returned_failed"] == 1  # order 3
+    assert m["delivery_finalized_rate"] == 2 / 3
+    assert m["ca_delivered"] == 5000.0 and m["ca_returned_failed"] == 2500.0
+    assert m["orders_received"] == 3  # shown as is, even if it reads differently from the creation view
 
 
 def test_in_progress_cancelled_and_retry_orders_never_enter_the_view():
@@ -52,16 +53,9 @@ def test_creation_view_of_the_same_month_gives_other_figures():
     assert set(created["order_id"]) == {"DEM3", "DEM4", "DEM5", "DEM6", "DEM7"}
 
 
-def test_by_group_tables_keep_only_meaningful_columns():
-    df = november(month_orders())
-    for by in ("livreur", "produit", "wilaya"):
-        table = bilan_table(df, by)
-        assert list(table.columns) == [by, *BILAN_GROUP_COLUMNS]
-        assert table["livrees"].sum() == 2 and table["retours"].sum() == 1
-
-
-def test_empty_period_gives_empty_tables():
-    assert bilan_table(november(month_orders()).iloc[0:0], "livreur").empty
+def test_usual_tables_work_on_finished_orders():
+    table = compute_livreur_metrics(november(month_orders()))
+    assert table["livrees"].sum() == 2 and table["retours"].sum() == 1
 
 
 # --- Completeness ----------------------------------------------------------------------
@@ -115,7 +109,7 @@ def test_history_check_and_date_audit_follow_the_sidebar_filters():
     The date audit and the history check read ALL loaded orders, ignoring the filters."""
     from src.classification import finished_date_audit
     from src.ecomanager import shops_to_dataframe
-    from src.views.bilan_view import scoped_loaded_frame
+    from src.views.delivery_check import scoped_loaded_frame
 
     shop_a = [doc_order(1, "Livrée", "2026-11-01 10:00:00", shipped_at="2026-11-02 09:00:00", delivered_at="2026-11-05 10:00:00"),
               doc_order(2, "Livrée", "2026-11-02 10:00:00")]  # no date: anomaly in shop A only
