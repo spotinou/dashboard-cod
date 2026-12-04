@@ -94,24 +94,3 @@ def add_finished_date(df: pd.DataFrame) -> pd.DataFrame:
     out[TERMINEE_LE] = finished
     return out
 
-
-def finished_date_audit(df: pd.DataFrame) -> dict:
-    """Orders (not rows) split by why they have, or lack, a "Terminée le" date.
-
-    `sans_date` is the only anomaly: orders the dashboard counts as delivered or returned
-    but with no usable date, so they would silently leave the Livraison/retour view."""
-    keys = ["is_cancelled", "is_delivered", "is_return_or_failed"]
-    if df.empty:
-        return {"total": 0, "terminees_datees": 0, "en_cours": 0, "annulees": 0, "nouvelle_tentative": 0, "sans_date": 0}
-    grouped = df.assign(_has_date=df[TERMINEE_LE].notna(), _going_back=df["status_norm"].isin(RETURN_STATUSES) | df[RETOURNEE_LE].notna())
-    o = grouped.groupby("order_id", dropna=False)[[*keys, "_has_date", "_going_back"]].max()
-    finished = o["is_delivered"] | o["is_return_or_failed"]
-    retry = o["is_return_or_failed"] & ~o["is_delivered"] & ~o["_going_back"] & ~o["_has_date"]
-    return {
-        "total": int(len(o)),
-        "terminees_datees": int((finished & o["_has_date"]).sum()),
-        "en_cours": int((~finished & ~o["is_cancelled"]).sum()),
-        "annulees": int((o["is_cancelled"] & ~finished).sum()),
-        "nouvelle_tentative": int(retry.sum()),
-        "sans_date": int((finished & ~o["_has_date"] & ~retry).sum()),
-    }

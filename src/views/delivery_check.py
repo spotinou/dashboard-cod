@@ -36,6 +36,8 @@ def render_delivery_history_warning(loaded_df: pd.DataFrame, date_context: dict)
     start, end = date_context.get("start_date"), date_context.get("end_date")
     window = previous_period(start, end)
     cov = coverage(scoped_loaded_frame(loaded_df, date_context), start, end, window[0] if window else None)
+    if cov["oldest_creation"] is None:
+        return  # no creation date at all: nothing can be checked, so no (false) alarm
     if not cov["period_ok"]:
         st.error(
             f"⚠️ **Chiffres incomplets (date de livraison/retour).** Les commandes livrées ou retournées dans cette période "

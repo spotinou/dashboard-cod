@@ -1,7 +1,6 @@
 """Date « livraison/retour » : the usual figures on finished orders, and the history check."""
 from datetime import date, datetime, timedelta
 
-import pandas as pd
 
 from src.bilan import DEFAULT_MARGIN_DAYS, coverage, margin_days
 from src.metrics import compute_global_metrics, compute_livreur_metrics
@@ -104,23 +103,20 @@ def test_period_and_comparison_needs_are_reported_separately():
     assert cov["compare_needed_from"] == date(2026, 9, 2)  # 2 Oct - 30 days
 
 
-def test_history_check_and_date_audit_follow_the_sidebar_filters():
-    """Bug report: in the Livraison/retour view, choosing a shop seemed to change nothing.
-    The date audit and the history check read ALL loaded orders, ignoring the filters."""
-    from src.classification import finished_date_audit
+def test_history_check_follows_the_sidebar_filters():
+    """The history check reads all loaded orders, restricted to the same filters as the figures."""
     from src.ecomanager import shops_to_dataframe
     from src.views.delivery_check import scoped_loaded_frame
 
-    shop_a = [doc_order(1, "Livrée", "2026-11-01 10:00:00", shipped_at="2026-11-02 09:00:00", delivered_at="2026-11-05 10:00:00"),
-              doc_order(2, "Livrée", "2026-11-02 10:00:00")]  # no date: anomaly in shop A only
+    shop_a = [doc_order(1, "Livrée", "2026-09-01 10:00:00", shipped_at="2026-09-02 09:00:00", delivered_at="2026-09-05 10:00:00")]
     shop_b = [doc_order(3, "Retournée", "2026-11-03 10:00:00", shipped_at="2026-11-04 09:00:00", returned_at="2026-11-20 10:00:00")]
     loaded = shops_to_dataframe([("Boutique A", shop_a), ("Boutique B", shop_b)])
-    assert finished_date_audit(loaded)["total"] == 3
-
+    assert coverage(scoped_loaded_frame(loaded, {}), *NOV)["oldest_creation"] == date(2026, 9, 1)
     only_b = scoped_loaded_frame(loaded, {"applied_filter_values": [("Boutique", ["Boutique B"])]})
-    audit = finished_date_audit(only_b)
-    assert audit["total"] == 1 and audit["sans_date"] == 0
     assert coverage(only_b, *NOV)["oldest_creation"] == date(2026, 11, 3)
 
-    no_filter = scoped_loaded_frame(loaded, {})
-    assert finished_date_audit(no_filter)["total"] == 3
+
+def test_no_creation_date_means_no_alarm():
+    """Nothing to check -> the page must not show a false 'incomplete figures' alert."""
+    empty = month_orders().iloc[0:0]
+    assert coverage(empty, *NOV)["oldest_creation"] is None

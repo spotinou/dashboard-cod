@@ -9,7 +9,7 @@ from datetime import date
 import pandas as pd
 import pytest
 
-from src.classification import TERMINEE_LE, finished_date_audit
+from src.classification import TERMINEE_LE
 from src.ecomanager import orders_to_dataframe
 from src.health import average_delivery_days, stuck_orders
 from src.metrics import (
@@ -79,22 +79,6 @@ def test_in_progress_and_cancelled_orders_have_no_date(cases):
 def test_every_line_of_an_order_gets_the_same_date(cases):
     lines = cases[cases["order_id"] == "DEM9"]
     assert len(lines) == 2 and lines[TERMINEE_LE].nunique() == 1
-
-
-def test_audit_counts_orders_not_lines(cases):
-    assert finished_date_audit(cases) == {
-        "total": 10,
-        "terminees_datees": 5,  # orders 1, 2, 3, 4, 9
-        "en_cours": 2,  # orders 6, 10
-        "annulees": 1,  # order 7
-        "nouvelle_tentative": 1,  # order 5
-        "sans_date": 1,  # order 8: "Livrée" without any date -> anomaly to show
-    }
-
-
-def test_audit_of_empty_table():
-    empty = orders_to_dataframe([doc_order(1, "Livrée", "2026-11-01 10:00:00", delivered_at="2026-11-02 10:00:00")]).iloc[0:0]
-    assert finished_date_audit(empty)["total"] == 0
 
 
 # --- Anti-regression: the new column must not change any figure -------------------------

@@ -19,7 +19,7 @@ DATE_TYPE_OPTIONS = [
 ]
 
 # What ENDED in the period (delivered or returned), whatever the creation day.
-# Shown on its own "Bilan" page: the usual tabs mix in-progress orders.
+# Same tabs as the other dates, so the two views are easy to compare.
 DELIVERY_DATE_TYPE = "Date de livraison/retour"
 
 
@@ -390,7 +390,7 @@ def filter_dataframe(df: pd.DataFrame, file_signature=None) -> tuple[pd.DataFram
     date_options = DATE_TYPE_OPTIONS
     selected_date_type = st.sidebar.selectbox("Type de date d'analyse", date_options, index=0, key=ANALYSIS_DATE_TYPE_KEY)
     date_col = get_date_column(selected_date_type, detect_date_columns(df))
-    # The Bilan page also reaches deliveries/returns that happened after the last creation.
+    # Deliveries/returns can happen after the last creation date: let the calendar reach them.
     extra = (TERMINEE_LE,) if selected_date_type == DELIVERY_DATE_TYPE else ()
     global_min_date, global_max_date = available_date_bounds(df, extra)
     if extra and global_max_date is not None:
