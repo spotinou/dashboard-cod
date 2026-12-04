@@ -251,7 +251,8 @@ def shops_to_dataframe(orders_by_shop: list[tuple[str | None, list[dict]]]) -> p
     rows = [row for shop, orders in orders_by_shop for row in orders_to_rows(orders, shop, prefix_reference=several)]
     if not rows:
         raise EcoManagerError("Aucune commande trouvée sur la période chargée.")
-    return prepare_dataframe(pd.DataFrame(rows))
+    # API rows are not laid out like the Excel export: no positional AG–AK date fallback.
+    return prepare_dataframe(pd.DataFrame(rows), positional_fallback=False)
 
 
 def history_start(days: int, now: datetime | None = None) -> datetime:

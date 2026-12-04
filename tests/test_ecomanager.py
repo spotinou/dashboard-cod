@@ -246,3 +246,26 @@ def test_unexpected_payloads_are_clear_errors():
 
     with pytest.raises(EcoManagerError, match="illisible"):
         fetch_orders("https://x", "T", datetime(2026, 1, 1), session=FakeSession([NotJson(200)]), limiter=NoWait())
+
+
+def test_api_without_dispatch_date_keeps_it_empty():
+    # No order was dispatched: "Dispatchée le" must stay empty. The Excel AG–AK positional
+    # fallback must not copy another API column (here the price "3900" → year 3900) in its place.
+    items = [{"sku": "A", "title_fr": "M", "selling_price": "3900", "quantity": 1}]
+    df = orders_to_dataframe([doc_order(1, "Livrée", "2026-10-20 10:00:00", shipped_at="2026-10-22 09:00:00", items=items)])
+    for col in ["Affectée le", "Confirmée le", "Dispatchée le"]:
+        assert df[col].isna().all(), col
+    assert df.attrs["date_fallback_columns"] == {}
+    assert df.loc[0, "Expédiée le"] == pd.Timestamp("2026-10-22 09:00:00")
+    # the "à traiter" section can be computed (it failed with "Cannot cast 3900-01-01")
+    from src.health import reference_date, stuck_orders
+    stuck_orders(df, reference_date(df))
+
+
+def test_excel_keeps_the_positional_date_fallback():
+    # An Excel export whose AJ header is not recognised still reads the dispatch date at its position.
+    raw = pd.DataFrame([[f"x{i}" for i in range(32)] + ["2026-10-01 10:00:00", None, None, "2026-10-02 08:00:00", None]],
+                       columns=[f"Col {i}" for i in range(37)])
+    df = prepare_dataframe(raw)
+    assert df.loc[0, "Dispatchée le"] == pd.Timestamp("2026-10-02 08:00:00")
+    assert df.attrs["date_fallback_columns"]["Dispatchée le"] == "Col 35"

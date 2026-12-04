@@ -185,8 +185,15 @@ def load_excel(file: str | Path | BinaryIO) -> pd.DataFrame:
     return prepare_dataframe(raw)
 
 
-def prepare_dataframe(raw: pd.DataFrame) -> pd.DataFrame:
-    canonicalized = _apply_positional_date_fallback(raw, _canonicalize_columns(raw))
+def prepare_dataframe(raw: pd.DataFrame, positional_fallback: bool = True) -> pd.DataFrame:
+    """Clean a raw order table.
+
+    positional_fallback: read the dates from Excel columns AG–AK when their header is not
+    recognised or the column is empty. Only meaningful for EcoManager Excel exports; API rows
+    have their own column order, where those positions hold other values (prices, quantities)."""
+    canonicalized = _canonicalize_columns(raw)
+    if positional_fallback:
+        canonicalized = _apply_positional_date_fallback(raw, canonicalized)
     fallback_columns = canonicalized.attrs.get("date_fallback_columns", {})
     df = _ensure_columns(canonicalized)
     df.attrs["date_fallback_columns"] = fallback_columns
