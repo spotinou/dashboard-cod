@@ -66,13 +66,21 @@ def gauge_html(sign: dict | None, value=None) -> str:
     )
 
 
+# Small emoji shown before each card title (Parcours COD).
+CARD_EMOJI = {
+    "Commandes reçues": "📥", "Confirmées": "✅", "Annulées": "❌", "Expédiées": "🚚",
+    "Livrées": "📦", "Retours": "↩️", "Transformation brute": "🎯", "Multiplicateur CAC": "💰",
+}
+
+
 def flow_card_html(title: str, big: str, detail: str = "", sign: dict | None = None, extra: str = "",
                    accent: str | None = None, background: str | None = None, rate=None) -> str:
     style = CARD_STYLE + (f";border-left:5px solid {accent}" if accent else "") + (f";background:{background}" if background else "")
     bar = gauge_html(sign, rate) if sign is not None or rate is not None else ""
+    emoji = f'<span style="margin-right:6px">{CARD_EMOJI[title]}</span>' if title in CARD_EMOJI else ""
     return (
         f'<div style="{style}">'
-        f'<div style="font-size:14px;font-weight:800;color:#0f172a">{html_text(title)}{help_icon(title)}</div>'
+        f'<div style="font-size:14px;font-weight:800;color:#0f172a">{emoji}{html_text(title)}{help_icon(title)}</div>'
         f'<div style="font-size:30px;font-weight:850;color:#0f172a;line-height:1.1;margin-top:4px">{html_text(big)}</div>'
         f'<div style="font-size:12.5px;color:#334155;margin-top:2px">{detail}</div>'
         f"{bar}{extra}</div>"
