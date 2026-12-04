@@ -16,7 +16,7 @@ from ..classification import TERMINEE_LE, finished_date_audit
 from ..trends import auto_granularity, compute_trend, previous_period
 from .components import cockpit_heading, render_data_table, render_section_kpis, tab_header
 from .data_source import HISTORY_OPTIONS
-from .filters import DELIVERY_DATE_TYPE, apply_date_filter, apply_filter_values
+from .filters import DELIVERY_DATE_TYPE, apply_date_filter, apply_filter_values, build_active_filters_summary
 from .formatting import format_count, format_date, html_text, money, pct, tone_class
 
 GRANULARITY_LABEL = {"Jour": "jour", "Semaine": "semaine", "Mois": "mois"}
@@ -53,6 +53,17 @@ def _render_banner(date_context: dict) -> None:
         "</div>",
         unsafe_allow_html=True,
     )
+    # Show the active filters on the page itself, so a filter is visibly taken into account.
+    st.markdown(f'<div class="filter-banner">{html_text(build_active_filters_summary(date_context))}</div>', unsafe_allow_html=True)
+
+
+def scoped_loaded_frame(loaded_df: pd.DataFrame, date_context: dict) -> pd.DataFrame:
+    """All loaded orders (any date), restricted to the sidebar filters (shop, product, livreur...).
+
+    The history check and the date audit look at every loaded order, not only the period,
+    but they must follow the same filters as the figures: otherwise they stay frozen when
+    a shop is chosen and the page looks as if the filter did nothing."""
+    return apply_filter_values(loaded_df, date_context.get("applied_filter_values"))
 
 
 def _history_advice(days: int | None) -> str:
@@ -116,7 +127,7 @@ def _render_trend(df: pd.DataFrame, date_context: dict) -> None:
 
 def _render_audit(loaded_df: pd.DataFrame) -> None:
     a = finished_date_audit(loaded_df)
-    with st.expander(f"🔍 Contrôle des dates ({format_count(a['total'])} commandes chargées)", expanded=bool(a["sans_date"])):
+    with st.expander(f"🔍 Contrôle des dates ({format_count(a['total'])} commandes chargées, avec tes filtres)", expanded=bool(a["sans_date"])):
         st.markdown(
             f"- ✅ **{format_count(a['terminees_datees'])}** terminées avec une date : elles peuvent apparaître dans cette vue\n"
             f"- ⏳ **{format_count(a['en_cours'])}** encore en cours : normal, elles apparaîtront quand elles seront livrées ou retournées\n"
@@ -135,11 +146,12 @@ def render_bilan_page(df: pd.DataFrame, loaded_df: pd.DataFrame, date_context: d
     tab_header("Bilan livraison / retour", "Ce qui s'est terminé dans la période : livré ou retourné.")
     _render_banner(date_context)
     prev_df, window = _previous_frame(loaded_df, date_context)
-    cov = coverage(loaded_df, date_context.get("start_date"), date_context.get("end_date"), window[0] if window else None)
+    scoped = scoped_loaded_frame(loaded_df, date_context)
+    cov = coverage(scoped, date_context.get("start_date"), date_context.get("end_date"), window[0] if window else None)
     _render_coverage(cov, has_compare=window is not None)
     if df.empty:
         st.info("Aucune commande livrée ou retournée sur cette période avec ces filtres.")
-        _render_audit(loaded_df)
+        _render_audit(scoped)
         return
     m = bilan_metrics(df)
     prev = bilan_metrics(prev_df) if prev_df is not None and cov["compare_ok"] and not prev_df.empty else None
@@ -156,4 +168,4 @@ def render_bilan_page(df: pd.DataFrame, loaded_df: pd.DataFrame, date_context: d
         cockpit_heading(title, subtitle)
         table = bilan_table(df, by, volume)
         render_data_table(table, list(table.columns), thresholds, "Aucune donnée.", sort_by="livrees")
-    _render_audit(loaded_df)
+    _render_audit(scoped)

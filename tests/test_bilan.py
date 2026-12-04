@@ -108,3 +108,25 @@ def test_period_and_comparison_needs_are_reported_separately():
     cov = coverage(df, *NOV, compare_start=date(2026, 10, 2))
     assert cov["needed_from"] == date(2026, 10, 2)  # 1 Nov - 30 days
     assert cov["compare_needed_from"] == date(2026, 9, 2)  # 2 Oct - 30 days
+
+
+def test_history_check_and_date_audit_follow_the_sidebar_filters():
+    """Bug report: in the Livraison/retour view, choosing a shop seemed to change nothing.
+    The date audit and the history check read ALL loaded orders, ignoring the filters."""
+    from src.classification import finished_date_audit
+    from src.ecomanager import shops_to_dataframe
+    from src.views.bilan_view import scoped_loaded_frame
+
+    shop_a = [doc_order(1, "Livrée", "2026-11-01 10:00:00", shipped_at="2026-11-02 09:00:00", delivered_at="2026-11-05 10:00:00"),
+              doc_order(2, "Livrée", "2026-11-02 10:00:00")]  # no date: anomaly in shop A only
+    shop_b = [doc_order(3, "Retournée", "2026-11-03 10:00:00", shipped_at="2026-11-04 09:00:00", returned_at="2026-11-20 10:00:00")]
+    loaded = shops_to_dataframe([("Boutique A", shop_a), ("Boutique B", shop_b)])
+    assert finished_date_audit(loaded)["total"] == 3
+
+    only_b = scoped_loaded_frame(loaded, {"applied_filter_values": [("Boutique", ["Boutique B"])]})
+    audit = finished_date_audit(only_b)
+    assert audit["total"] == 1 and audit["sans_date"] == 0
+    assert coverage(only_b, *NOV)["oldest_creation"] == date(2026, 11, 3)
+
+    no_filter = scoped_loaded_frame(loaded, {})
+    assert finished_date_audit(no_filter)["total"] == 3
